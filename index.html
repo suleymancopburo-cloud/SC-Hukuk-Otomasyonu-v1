@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>SC Hukuk Otomasyonu</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --panel-bg: #162032;
+      --sidebar-bg: #111827;
+      --border: #26354d;
+      --gold: #d4a657;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* Üst Bar */
+    header {
+      height: 60px; background: var(--sidebar-bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: bold; }
+    .logo svg { width: 28px; height: 28px; fill: var(--gold); }
+    .logo span { font-size: 20px; color: var(--gold); letter-spacing: 1px; }
+    .logo small { display: block; font-size: 10px; color: var(--muted); font-weight: normal; }
+    .top-status { display: flex; align-items: center; gap: 16px; }
+    .conn-badge {
+      background: var(--panel-bg); border: 1px solid var(--border); padding: 6px 14px;
+      border-radius: 20px; font-size: 12px; display: flex; align-items: center; gap: 8px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .profile-box { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .profile-avatar {
+      width: 30px; height: 30px; border-radius: 50%; background: var(--gold); color: #000;
+      display: flex; align-items: center; justify-content: center; font-weight: bold;
+    }
+
+    /* Ana Yapı */
+    .container { display: flex; flex: 1; overflow: hidden; }
+    aside {
+      width: 240px; background: var(--sidebar-bg); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 15px 10px;
+    }
+    .nav-btn {
+      width: 100%; padding: 12px 14px; margin-bottom: 6px; border: none; border-radius: 8px;
+      background: transparent; color: var(--muted); text-align: left; font-size: 14px;
+      cursor: pointer; display: flex; align-items: center; gap: 10px; transition: 0.2s;
+    }
+    .nav-btn:hover, .nav-btn.active { background: var(--panel-bg); color: var(--text); border-left: 3px solid var(--gold); }
+    .scan-btn {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #1e293b; color: var(--gold); cursor: pointer; font-size: 13px;
+    }
+    .scan-btn:hover { background: #26354d; }
+
+    /* İçerik Alanı */
+    main { flex: 1; padding: 20px; overflow-y: auto; position: relative; }
+    .page { display: none; height: 100%; }
+    .page.active { display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+    }
+    .btn {
+      padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px; font-weight: 500;
+    }
+    .btn-gold { background: var(--gold); color: #0f172a; }
+    .btn-dark { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+    .btn-red { background: var(--red); color: #fff; }
+    input, select {
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 8px 12px; border-radius: 6px; outline: none; font-size: 13px;
+    }
+
+    /* Vekaletler Layout */
+    .pdf-layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; flex: 1; min-height: 0; }
+    .pdf-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .pdf-item {
+      padding: 10px; border-radius: 6px; background: #0f172a; border: 1px solid var(--border);
+      cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 8px;
+    }
+    .pdf-item:hover, .pdf-item.selected { border-color: var(--gold); background: #1e293b; }
+    .pdf-viewer { display: flex; flex-direction: column; height: 100%; }
+    .pdf-viewer iframe { flex: 1; border: none; border-radius: 6px; background: #fff; margin-top: 10px; }
+
+    /* Borçlular Layout */
+    .debt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .debt-box {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+      cursor: pointer; transition: 0.2s;
+    }
+    .debt-box:hover { border-color: var(--gold); transform: translateY(-2px); }
+    .debt-amount { font-size: 20px; color: var(--gold); font-weight: bold; margin: 8px 0; }
+
+    /* Sağ Alt Facebook Tarzı Sohbet Kutucuğu */
+    #chat-widget {
+      position: fixed; bottom: 0; right: 24px; width: 320px; background: var(--panel-bg);
+      border: 1px solid var(--border); border-bottom: none; border-radius: 10px 10px 0 0;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.5); z-index: 100; display: flex; flex-direction: column;
+    }
+    #chat-header {
+      padding: 10px 14px; background: #1e293b; border-radius: 10px 10px 0 0;
+      display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    #chat-body { height: 260px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { padding: 8px 10px; border-radius: 8px; font-size: 13px; max-width: 85%; word-wrap: break-word; }
+    .msg.in { background: #1e293b; align-self: flex-start; border-left: 2px solid var(--gold); }
+    .msg.out { background: #263b5e; align-self: flex-end; }
+    #chat-footer { padding: 8px; border-top: 1px solid var(--border); display: flex; gap: 6px; align-items: center; }
+    #chat-widget.minimized #chat-body, #chat-widget.minimized #chat-footer { display: none; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; z-index: 200;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: var(--panel-bg); border: 1px solid var(--gold); border-radius: 12px; padding: 24px; width: 420px; max-width: 90%; }
+  </style>
+</head>
+<body>
+
+  <!-- Üst Bar -->
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l1.5 1.5L12 4.5l8.5 4L22 7 12 2zm-7 9v6H3v2h18v-2h-2v-6h-2v6h-4v-6h-2v6H7v-6H5z"/></svg>
+      <div><span>SC</span><small>Hukuk Otomasyonu</small></div>
+    </div>
+    <div class="top-status">
+      <div class="conn-badge">
+        <div class="dot" id="conn-dot"></div>
+        <span id="conn-text">Bağlı Cihaz Yok</span>
+      </div>
+      <div class="profile-box" onclick="editProfile()" title="Profil adını değiştir">
+        <div class="profile-avatar" id="profile-initial">A</div>
+        <span id="profile-name">Avukat PC</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Sol Kategori Menüsü -->
+    <aside>
+      <div>
+        <button class="nav-btn active" onclick="showPage('messenger', this)">💬 Mesajlaşma & Ağ</button>
+        <button class="nav-btn" onclick="showPage('vekalet', this)">📄 Vekaletler (PDF)</button>
+        <button class="nav-btn" onclick="showPage('borclu', this)">👥 Borçlular & Ödeme</button>
+        <button class="nav-btn" onclick="showPage('ayarlar', this)">🔔 Bildirimler & Ayarlar</button>
+      </div>
+      <div>
+        <button class="scan-btn" onclick="scanNetwork()">🔍 Yerel Ağda Cihaz Ara</button>
+        <div id="found-devices" style="margin-top:10px; font-size:12px;"></div>
+      </div>
+    </aside>
+
+    <!-- Ana Ekranlar -->
+    <main>
+      <!-- 1. Mesajlaşma & Ağ -->
+      <div id="page-messenger" class="page active">
+        <div class="card">
+          <h3>⚡ Hızlı Büro Bildirimleri (Katip → Avukat)</h3>
+          <p style="font-size:12px; color:var(--muted); margin:6px 0 12px;">Aynı ağa bağlı bilgisayara tek tıkla anlık bildirim gönderin.</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-gold" onclick="sendQuickAlert('🔔 Müvekkil geldi, bekleme salonunda.')">Müvekkil Geldi</button>
+            <button class="btn btn-red" onclick="sendQuickAlert('🚨 Acil görüşme talep ediliyor!')">Acil Görüşme</button>
+            <button class="btn btn-dark" onclick="sendQuickAlert('✍️ İmza bekleyen evrak var.')">İmza Bekliyor</button>
+          </div>
+        </div>
+        <div class="card" style="flex:1;">
+          <h3>Bağlı Cihazlar ve Güvenli Aktarım</h3>
+          <p style="font-size:13px; color:var(--muted); margin-top:6px;">
+            Sol alttaki <b>"Yerel Ağda Cihaz Ara"</b> butonuna basın. Aynı ağdaki diğer bilgisayar bulunduğunda tıklayıp bağlanabilirsiniz.
+          </p>
+        </div>
+      </div>
+
+      <!-- 2. Vekaletler (PDF) -->
+      <div id="page-vekalet" class="page">
+        <div class="pdf-layout">
+          <div class="card" style="display:flex; flex-direction:column;">
+            <button class="btn btn-gold" onclick="loadPDFs()">+ Toplu PDF Yükle</button>
+            <input type="text" id="pdf-search" placeholder="İsim ara..." style="margin-top:8px;" oninput="renderPDFs()">
+            <div class="pdf-list" id="pdf-list"></div>
+          </div>
+          <div class="card pdf-viewer">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h4 id="selected-pdf-title">Önizlemek için bir PDF seçin</h4>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-dark" onclick="printPDF()">🖨 Yazdır</button>
+                <button class="btn btn-gold" onclick="sendSelectedPDF()">📤 Ağdan Gönder</button>
+              </div>
+            </div>
+            <iframe id="pdf-frame" src=""></iframe>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Borçlular -->
+      <div id="page-borclu" class="page">
+        <div class="card">
+          <h3>Yeni Borçlu Ekle</h3>
+          <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-top:10px;">
+            <input type="text" id="d-name" placeholder="Ad">
+            <input type="text" id="d-surname" placeholder="Soyad">
+            <input type="number" id="d-amount" placeholder="Borç Miktarı (TL)">
+            <select id="d-type">
+              <option value="Kira">Kira</option>
+              <option value="Senet / Taksit">Senet / Taksit</option>
+              <option value="Vekalet Ücreti">Vekalet Ücreti</option>
+              <option value="İcra Dosyası">İcra Dosyası</option>
+            </select>
+          </div>
+          <div style="margin-top:10px; display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+            <label><input type="radio" name="dateMode" value="single" checked onchange="toggleDateMode()"> 1. Seçenek: Tek Tarih (Gün/Ay/Yıl)</label>
+            <label><input type="radio" name="dateMode" value="monthly" onchange="toggleDateMode()"> 2. Seçenek: Aylık Tekrarlayan (Örn: 15 Ocak 2027'ye kadar)</label>
+          </div>
+          <div id="single-date-box" style="margin-top:10px;">
+            <input type="date" id="d-single-date">
+          </div>
+          <div id="monthly-date-box" style="margin-top:10px; display:none; gap:10px; align-items:center;">
+            <span>Her ayın</span>
+            <input type="number" id="d-day" min="1" max="31" value="15" style="width:70px;">
+            <span>. günü, bitiş tarihi:</span>
+            <input type="date" id="d-end-date" value="2027-01-15">
+          </div>
+          <button class="btn btn-gold" style="margin-top:12px;" onclick="addDebtor()">+ Borçluyu Kaydet</button>
+        </div>
+
+        <div class="debt-grid" id="debt-grid"></div>
+      </div>
+
+      <!-- 4. Ayarlar -->
+      <div id="page-ayarlar" class="page">
+        <div class="card">
+          <h3>Bildirim ve Profil Ayarları</h3>
+          <p style="margin:10px 0; font-size:13px; color:var(--muted);">Durum: <b id="notif-status">İzin Bekleniyor</b></p>
+          <button class="btn btn-gold" onclick="requestNotifPermission()">Bildirim İznini Aç</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Sağ Alt Facebook Tarzı Sohbet Kutusu -->
+  <div id="chat-widget" class="minimized">
+    <div id="chat-header" onclick="toggleChat()">
+      <span id="chat-title">💬 Sohbet (Kapalı)</span>
+      <div>
+        <button class="btn-dark" style="padding:2px 6px; font-size:11px;" onclick="event.stopPropagation(); toggleChat();">_</button>
+      </div>
+    </div>
+    <div id="chat-body"></div>
+    <div id="chat-footer">
+      <input type="file" id="chat-file" style="display:none;" onchange="sendChatFile(this)">
+      <button class="btn btn-dark" style="padding:6px 8px;" onclick="document.getElementById('chat-file').click()" title="Dosya Gönder">📎</button>
+      <input type="text" id="chat-input" placeholder="Mesaj yazın..." style="flex:1;" onkeypress="if(event.key==='Enter') sendChatMessage()">
+      <button class="btn btn-gold" style="padding:6px 10px;" onclick="sendChatMessage()">➤</button>
+    </div>
+  </div>
+
+  <!-- Bildirim İzni Modalı -->
+  <div class="modal-backdrop" id="perm-modal">
+    <div class="modal">
+      <h3>🔔 Masaüstü Bildirim İzni</h3>
+      <p style="margin:12px 0; font-size:13px; color:var(--muted);">
+        Müvekkil geldiğinde, yeni mesaj veya ödeme günü bildirimi geldiğinde anında uyarı almak için bildirimlere izin verin.
+      </p>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button class="btn btn-dark" onclick="document.getElementById('perm-modal').classList.remove('open')">Daha Sonra</button>
+        <button class="btn btn-gold" onclick="requestNotifPermission(); document.getElementById('perm-modal').classList.remove('open')">İzin Ver</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Borçlu Detay Modalı -->
+  <div class="modal-backdrop" id="debt-modal">
+    <div class="modal">
+      <h3 id="dm-name"></h3>
+      <p id="dm-total" style="color:var(--gold); font-size:18px; margin:8px 0;"></p>
+      <div id="dm-list" style="max-height:220px; overflow-y:auto; margin:10px 0; font-size:13px;"></div>
+      <div style="display:flex; justify-content:space-between;">
+        <button class="btn btn-red" id="dm-delete">Borçluyu Kaldır</button>
+        <button class="btn btn-dark" onclick="document.getElementById('debt-modal').classList.remove('open')">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    const fs = require('fs');
+
+    let connectedPeer = null;
+    let pdfs = [];
+    let selectedPdf = null;
+    let debtors = JSON.parse(localStorage.getItem('sc_debtors') || '[]');
+    let myProfile = localStorage.getItem('sc_profile') || 'Avukat PC';
+
+    // Açılışta bildirim izni sor
+    window.onload = () => {
+      updateProfileUI();
+      renderDebtors();
+      if (!localStorage.getItem('sc_notif_asked')) {
+        document.getElementById('perm-modal').classList.add('open');
+        localStorage.setItem('sc_notif_asked', '1');
+      }
+    };
+
+    function updateProfileUI() {
+      document.getElementById('profile-name').textContent = myProfile;
+      document.getElementById('profile-initial').textContent = myProfile.charAt(0).toUpperCase();
+    }
+    function editProfile() {
+      const n = prompt('Bu bilgisayarın profil adını girin (Örn: Avukat PC / Katip Masası):', myProfile);
+      if (n) { myProfile = n; localStorage.setItem('sc_profile', n); updateProfileUI(); }
+    }
+
+    function requestNotifPermission() {
+      document.getElementById('notif-status').textContent = 'İzin Verildi ✅';
+      ipcRenderer.send('show-notification', { title: 'SC Hukuk Otomasyonu', body: 'Masaüstü bildirimleri aktif edildi.' });
+    }
+
+    function showPage(id, btn) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('page-' + id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    // --- YEREL AĞ & SOHBET ---
+    function scanNetwork() {
+      document.getElementById('found-devices').innerHTML = '<span style="color:var(--muted)">Ağ taranıyor...</span>';
+      ipcRenderer.send('scan-network');
+    }
+
+    ipcRenderer.on('device-found', (e, dev) => {
+      const box = document.getElementById('found-devices');
+      if (box.innerText.includes('taranıyor')) box.innerHTML = '';
+      if (document.getElementById('dev-' + dev.ip)) return;
+      const el = document.createElement('div');
+      el.id = 'dev-' + dev.ip;
+      el.style.cssText = 'padding:6px; background:#1e293b; border-radius:6px; margin-top:4px; cursor:pointer; border:1px solid var(--border);';
+      el.innerHTML = `💻 ${dev.name}<br><small style="color:var(--muted)">${dev.ip} - Bağlan</small>`;
+      el.onclick = () => connectToPeer(dev);
+      box.appendChild(el);
+    });
+
+    function connectToPeer(dev) {
+      connectedPeer = dev;
+      localStorage.setItem('sc_last_peer', JSON.stringify(dev));
+      document.getElementById('conn-dot').classList.add('online');
+      document.getElementById('conn-text').textContent = `Bağlı: ${dev.name}`;
+      document.getElementById('chat-title').textContent = `🟢 ${dev.name}`;
+      document.getElementById('chat-widget').classList.remove('minimized');
+      ipcRenderer.send('show-notification', { title: 'Bağlantı Kuruldu', body: `${dev.name} cihazına bağlanıldı.` });
+    }
+
+    function toggleChat() {
+      document.getElementById('chat-widget').classList.toggle('minimized');
+    }
+
+    function appendChat(text, type) {
+      const body = document.getElementById('chat-body');
+      const div = document.createElement('div');
+      div.className = 'msg ' + type;
+      div.innerHTML = text;
+      body.appendChild(div);
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      appendChat(text, 'out');
+      if (connectedPeer) {
+        ipcRenderer.send('send-to-peer', { ip: connectedPeer.ip, payload: { type: 'TEXT', from: myProfile, text } });
+      }
+      input.value = '';
+    }
+
+    function sendQuickAlert(text) {
+      appendChat(text, 'out');
+      document.getElementById('chat-widget').classList.remove('minimized');
+      if (connectedPeer) {
+        ipcRenderer.send('send-to-peer', { ip: connectedPeer.ip, payload: { type: 'ALERT', from: myProfile, text } });
+      } else {
+        alert('Önce sol alttan yerel ağdaki diğer bilgisayara bağlanın.');
+      }
+    }
+
+    function sendChatFile(input) {
+      const file = input.files[0];
+      if (!file || !connectedPeer) return;
+      appendChat(`📎 Dosya gönderildi: <b>${file.name}</b>`, 'out');
+      const reader = new FileReader();
+      reader.onload = () => {
+        ipcRenderer.send('send-to-peer', {
+          ip: connectedPeer.ip,
+          payload: { type: 'FILE', from: myProfile, name: file.name, data: reader.result }
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    ipcRenderer.on('network-message', (e, p) => {
+      document.getElementById('chat-widget').classList.remove('minimized');
+      if (p.type === 'FILE') {
+        appendChat(`📎 <b>${p.from}</b> dosya gönderdi: <a href="${p.data}" download="${p.name}" style="color:var(--gold)">${p.name} (İndir)</a>`, 'in');
+        ipcRenderer.send('show-notification', { title: `${p.from} (Dosya)`, body: p.name });
+      } else {
+        appendChat(`<b>${p.from}:</b> ${p.text}`, 'in');
+        ipcRenderer.send('show-notification', { title: p.from, body: p.text });
+      }
+    });
+
+    // --- VEKALETLER (PDF) ---
+    async function loadPDFs() {
+      const selected = await ipcRenderer.invoke('select-pdfs');
+      pdfs = [...pdfs, ...selected];
+      pdfs.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+      renderPDFs();
+    }
+
+    function renderPDFs() {
+      const q = document.getElementById('pdf-search').value.toLowerCase();
+      const list = document.getElementById('pdf-list');
+      list.innerHTML = '';
+      pdfs.filter(p => p.name.toLowerCase().includes(q)).forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'pdf-item' + (selectedPdf === p ? ' selected' : '');
+        div.innerHTML = `📄 ${p.name}`;
+        div.onclick = () => {
+          selectedPdf = p;
+          document.getElementById('selected-pdf-title').textContent = p.name;
+          document.getElementById('pdf-frame').src = p.path;
+          renderPDFs();
+        };
+        list.appendChild(div);
+      });
+    }
+
+    function printPDF() {
+      const frame = document.getElementById('pdf-frame');
+      if (frame.contentWindow) frame.contentWindow.print();
+    }
+
+    function sendSelectedPDF() {
+      if (!selectedPdf || !connectedPeer) return alert('PDF ve bağlı cihaz seçili olmalı.');
+      const data = 'data:application/pdf;base64,' + fs.readFileSync(selectedPdf.path).toString('base64');
+      ipcRenderer.send('send-to-peer', {
+        ip: connectedPeer.ip,
+        payload: { type: 'FILE', from: myProfile, name: selectedPdf.name, data }
+      });
+      appendChat(`📤 Vekalet gönderildi: ${selectedPdf.name}`, 'out');
+    }
+
+    // --- BORÇLULAR ---
+    function toggleDateMode() {
+      const mode = document.querySelector('input[name="dateMode"]:checked').value;
+      document.getElementById('single-date-box').style.display = mode === 'single' ? 'block' : 'none';
+      document.getElementById('monthly-date-box').style.display = mode === 'monthly' ? 'flex' : 'none';
+    }
+
+    function addDebtor() {
+      const name = document.getElementById('d-name').value.trim();
+      const surname = document.getElementById('d-surname').value.trim();
+      const amount = parseFloat(document.getElementById('d-amount').value);
+      const type = document.getElementById('d-type').value;
+      const mode = document.querySelector('input[name="dateMode"]:checked').value;
+      if (!name || !amount) return alert('Ad ve borç miktarı zorunludur.');
+
+      let schedule = [];
+      if (mode === 'single') {
+        const dt = document.getElementById('d-single-date').value || new Date().toISOString().split('T')[0];
+        schedule.push({ date: dt, amount, paid: false });
+      } else {
+        const day = parseInt(document.getElementById('d-day').value) || 15;
+        const end = new Date(document.getElementById('d-end-date').value);
+        let cur = new Date();
+        cur.setDate(day);
+        while (cur <= end) {
+          schedule.push({ date: cur.toISOString().split('T')[0], amount, paid: false });
+          cur.setMonth(cur.getMonth() + 1);
+        }
+      }
+
+      debtors.push({ id: Date.now(), name: `${name} ${surname}`.trim(), type, schedule });
+      saveDebtors();
+      renderDebtors();
+    }
+
+    function saveDebtors() { localStorage.setItem('sc_debtors', JSON.stringify(debtors)); }
+
+    function renderDebtors() {
+      const grid = document.getElementById('debt-grid');
+      grid.innerHTML = '';
+      debtors.forEach(d => {
+        const total = d.schedule.filter(s => !s.paid).reduce((a, b) => a + b.amount, 0);
+        const box = document.createElement('div');
+        box.className = 'debt-box';
+        box.innerHTML = `
+          <div style="font-weight:bold;">${d.name}</div>
+          <div style="font-size:12px; color:var(--muted);">${d.type} • ${d.schedule.length} Ödeme</div>
+          <div class="debt-amount">${total.toLocaleString('tr-TR')} TL</div>
+          <div style="font-size:11px; color:var(--muted);">Detay ve ödeme listesi için tıklayın</div>
+        `;
+        box.onclick = () => openDebtorModal(d.id);
+        grid.appendChild(box);
+      });
+    }
+
+    function openDebtorModal(id) {
+      const d = debtors.find(x => x.id === id);
+      const total = d.schedule.filter(s => !s.paid).reduce((a, b) => a + b.amount, 0);
+      document.getElementById('dm-name').textContent = `${d.name} (${d.type})`;
+      document.getElementById('dm-total').textContent = `Kalan Toplam Borç: ${total.toLocaleString('tr-TR')} TL`;
+      const list = document.getElementById('dm-list');
+      list.innerHTML = '';
+      d.schedule.forEach((s, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);';
+        row.innerHTML = `
+          <span>${s.date} — ${s.amount.toLocaleString('tr-TR')} TL</span>
+          <label><input type="checkbox" ${s.paid ? 'checked' : ''} onchange="togglePaid(${id}, ${idx})"> Ödendi</label>
+        `;
+        list.appendChild(row);
+      });
+      document.getElementById('dm-delete').onclick = () => {
+        debtors = debtors.filter(x => x.id !== id);
+        saveDebtors();
+        renderDebtors();
+        document.getElementById('debt-modal').classList.remove('open');
+      };
+      document.getElementById('debt-modal').classList.add('open');
+    }
+
+    function togglePaid(id, idx) {
+      const d = debtors.find(x => x.id === id);
+      d.schedule[idx].paid = !d.schedule[idx].paid;
+      saveDebtors();
+      renderDebtors();
+      openDebtorModal(id);
+      if (d.schedule[idx].paid) {
+        ipcRenderer.send('show-notification', { title: 'Ödeme Alındı', body: `${d.name} - ${d.schedule[idx].amount} TL ödendi.` });
+      }
+    }
+  </script>
+</body>
+</html>
