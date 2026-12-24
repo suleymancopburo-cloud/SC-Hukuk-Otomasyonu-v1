@@ -1,15 +1,20 @@
 const { app, BrowserWindow, ipcMain, Notification, dialog } = require('electron');
 const path = require('path');
-const fs = require('fs');
 const dgram = require('dgram');
 const net = require('net');
 const os = require('os');
 
-let mainWindow;
+const APP_ID = 'com.schukuk.otomasyon';
 const UDP_PORT = 41234;
 const TCP_PORT = 41235;
+
+let mainWindow;
 let udpSocket;
 let tcpServer;
+
+if (process.platform === 'win32') {
+  app.setAppUserModelId(APP_ID);
+}
 
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
@@ -25,8 +30,8 @@ function getLocalIP() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: 1320,
+    height: 840,
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: '#0f172a',
@@ -41,80 +46,135 @@ function createWindow() {
   mainWindow.loadFile('index.html');
 }
 
+function sendToRenderer(channel, data) {
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+    mainWindow.webContents.send(channel, data);
+  }
+}
+
+function triggerNativeNotification(title, body) {
+  try {
+    if (Notification.isSupported()) {
+      const notif = new Notification({
+        title: title || 'SC Hukuk Otomasyonu',
+        body: body || '',
+        silent: false
+      });
+      notif.on('click', () => {
+        if (mainWindow) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.focus();
+        }
+      });
+      notif.show();
+      return true;
+    }
+  } catch (err) {
+    console.error('Bildirim hatası:', err);
+  }
+  return false;
+}
+
+function startNetworkServices() {
+  udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+
+  udpSocket.on('message', (msg, rinfo) => {
+    try {
+      const data = JSON.parse(msg.toString());
+      const myIp = getLocalIP();
+      if (data.type === 'DISCOVER_PING' && rinfo.address !== myIp) {
+        const reply = JSON.stringify({
+          type: 'DISCOVER_PONG',
+          name: data.profileName || os.hostname(),
+          hostname: os.hostname(),
+          ip: myIp
+        });
+        udpSocket.send(reply, rinfo.port, rinfo.address);
+      } else if (data.type === 'DISCOVER_PONG' && rinfo.address !== myIp) {
+        sendToRenderer('device-found', {
+          name: data.name || data.hostname,
+          ip: rinfo.address
+        });
+      }
+    } catch (_) {}
+  });
+
+  udpSocket.on('error', (err) => {
+    sendToRenderer('network-error', 'UDP Hatası: ' + err.message);
+  });
+
+  udpSocket.bind(UDP_PORT, () => {
+    try {
+      udpSocket.setBroadcast(true);
+    } catch (_) {}
+  });
+
+  tcpServer = net.createServer((socket) => {
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString();
+      while (buffer.includes('<<EOF_SC>>')) {
+        const idx = buffer.indexOf('<<EOF_SC>>');
+        const raw = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + '<<EOF_SC>>'.length);
+        try {
+          const payload = JSON.parse(raw);
+          sendToRenderer('network-message', payload);
+        } catch (_) {}
+      }
+    });
+    socket.on('error', () => {});
+  });
+
+  tcpServer.on('error', (err) => {
+    sendToRenderer('network-error', 'TCP Sunucu Hatası: ' + err.message);
+  });
+
+  tcpServer.listen(TCP_PORT, '0.0.0.0');
+}
+
 app.whenReady().then(() => {
   createWindow();
   startNetworkServices();
 });
 
-function startNetworkServices() {
-  // 1. UDP Dinleyici (Ağdaki diğer cihazları bulmak için)
-  udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-  udpSocket.on('message', (msg, rinfo) => {
-    try {
-      const data = JSON.parse(msg.toString());
-      if (data.type === 'DISCOVER_PING' && rinfo.address !== getLocalIP()) {
-        const reply = JSON.stringify({
-          type: 'DISCOVER_PONG',
-          name: os.hostname(),
-          ip: getLocalIP()
-        });
-        udpSocket.send(reply, rinfo.port, rinfo.address);
-      } else if (data.type === 'DISCOVER_PONG' && rinfo.address !== getLocalIP()) {
-        mainWindow.webContents.send('device-found', {
-          name: data.name,
-          ip: rinfo.address
-        });
-      }
-    } catch (e) {}
+ipcMain.on('scan-network', (event, { profileName } = {}) => {
+  if (!udpSocket) return;
+  const message = JSON.stringify({
+    type: 'DISCOVER_PING',
+    name: os.hostname(),
+    profileName: profileName || os.hostname()
   });
-  udpSocket.bind(UDP_PORT, () => {
-    udpSocket.setBroadcast(true);
+  udpSocket.send(message, 0, message.length, UDP_PORT, '255.255.255.255', (err) => {
+    if (err) event.sender.send('network-error', 'Tarama hatası: ' + err.message);
   });
-
-  // 2. TCP Sunucu (Mesaj ve Dosya almak için)
-  tcpServer = net.createServer((socket) => {
-    let buffer = '';
-    socket.on('data', (chunk) => {
-      buffer += chunk.toString();
-      if (buffer.includes('<<EOF_SC>>')) {
-        const parts = buffer.split('<<EOF_SC>>');
-        try {
-          const payload = JSON.parse(parts[0]);
-          mainWindow.webContents.send('network-message', payload);
-        } catch (e) {}
-        buffer = parts.slice(1).join('<<EOF_SC>>');
-      }
-    });
-  });
-  tcpServer.listen(TCP_PORT, '0.0.0.0');
-}
-
-// Ağda cihaz tara
-ipcMain.on('scan-network', () => {
-  const message = JSON.stringify({ type: 'DISCOVER_PING', name: os.hostname() });
-  udpSocket.send(message, 0, message.length, UDP_PORT, '255.255.255.255');
 });
 
-// Diğer bilgisayara mesaj veya dosya gönder
 ipcMain.on('send-to-peer', (event, { ip, payload }) => {
   const client = new net.Socket();
+  client.setTimeout(5000);
+
   client.connect(TCP_PORT, ip, () => {
     client.write(JSON.stringify(payload) + '<<EOF_SC>>');
     client.end();
+    event.sender.send('network-sent', { ip, id: payload.id || null });
   });
+
+  client.on('timeout', () => {
+    client.destroy();
+    event.sender.send('network-error', `${ip} adresine bağlanılamadı (zaman aşımı).`);
+  });
+
   client.on('error', (err) => {
-    event.sender.send('network-error', err.message);
+    event.sender.send('network-error', `Gönderim hatası (${ip}): ${err.message}`);
   });
 });
 
-// Masaüstü bildirimi göster
-ipcMain.on('show-notification', (event, { title, body }) => {
-  if (Notification.isSupported()) {
-    new Notification({ title, body }).show();
-  }
+ipcMain.handle('show-notification', async (event, { title, body }) => {
+  const shown = triggerNativeNotification(title, body);
+  return { shown, supported: Notification.isSupported() };
 });
 
-// Toplu PDF seçme penceresi
 ipcMain.handle('select-pdfs', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile', 'multiSelections'],
@@ -122,6 +182,7 @@ ipcMain.handle('select-pdfs', async () => {
   });
   if (result.canceled) return [];
   return result.filePaths.map((p) => ({
+    id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
     name: path.basename(p),
     path: p
   }));
