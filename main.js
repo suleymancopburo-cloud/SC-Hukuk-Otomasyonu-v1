@@ -10,6 +10,7 @@ const UDP_PORT = 41234;
 const TCP_PORT = 41235;
 
 let mainWindow;
+let splashWindow;
 let udpSocket;
 let tcpServer;
 
@@ -29,7 +30,29 @@ function getLocalIP() {
   return '127.0.0.1';
 }
 
-function createWindow() {
+function createWindows() {
+  splashWindow = new BrowserWindow({
+    width: 800,
+    height: 450,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    center: true,
+    show: false,
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false
+    }
+  });
+
+  splashWindow.loadFile('splash.html');
+  splashWindow.once('ready-to-show', () => {
+    if (splashWindow && !splashWindow.isDestroyed()) {
+      splashWindow.show();
+    }
+  });
+
   mainWindow = new BrowserWindow({
     width: 1320,
     height: 840,
@@ -37,6 +60,7 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#0f172a',
     title: 'SC Hukuk Otomasyonu',
+    show: false,
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false
@@ -45,6 +69,17 @@ function createWindow() {
 
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile('index.html');
+}
+
+function openMainWindow() {
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.close();
+    splashWindow = null;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.focus();
+  }
 }
 
 function sendToRenderer(channel, data) {
@@ -184,11 +219,15 @@ function startNetworkServices() {
 }
 
 app.whenReady().then(() => {
-  createWindow();
+  createWindows();
   startNetworkServices();
   if (app.isPackaged) {
     setupAutoUpdater();
   }
+});
+
+ipcMain.on('splash-complete', () => {
+  openMainWindow();
 });
 
 ipcMain.handle('check-for-updates', async () => {
