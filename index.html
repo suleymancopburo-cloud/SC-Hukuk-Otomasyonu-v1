@@ -69,12 +69,12 @@
     .btn-dark { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
     .btn-red { background: var(--red); color: #fff; }
     .btn-blue { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--green); color: #052e16; }
     input, select {
       background: #0f172a; border: 1px solid var(--border); color: var(--text);
       padding: 8px 10px; border-radius: 6px; outline: none; font-size: 13px;
     }
 
-    /* Vekaletler */
     .pdf-layout { display: grid; grid-template-columns: 340px 1fr; gap: 16px; flex: 1; min-height: 0; }
     .pdf-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
     .pdf-item {
@@ -85,7 +85,6 @@
     .pdf-viewer { display: flex; flex-direction: column; height: 100%; }
     .pdf-viewer iframe { flex: 1; border: none; border-radius: 6px; background: #fff; margin-top: 10px; }
 
-    /* Borçlular */
     .debt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
     .debt-box {
       background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
@@ -94,7 +93,6 @@
     .debt-box:hover { border-color: var(--gold); transform: translateY(-2px); }
     .debt-amount { font-size: 20px; color: var(--gold); font-weight: bold; margin: 8px 0; }
 
-    /* Sağ Alt Sohbet */
     #chat-widget {
       position: fixed; bottom: 0; right: 24px; width: 340px; background: var(--panel-bg);
       border: 1px solid var(--border); border-bottom: none; border-radius: 10px 10px 0 0;
@@ -111,7 +109,6 @@
     #chat-footer { padding: 8px; border-top: 1px solid var(--border); display: flex; gap: 6px; align-items: center; }
     #chat-widget.minimized #chat-body, #chat-widget.minimized #chat-footer { display: none; }
 
-    /* Uygulama İçi Toast Bildirim */
     #toast-stack {
       position: fixed; top: 72px; right: 20px; z-index: 300;
       display: flex; flex-direction: column; gap: 8px; max-width: 340px;
@@ -128,7 +125,7 @@
       align-items: center; justify-content: center; z-index: 200;
     }
     .modal-backdrop.open { display: flex; }
-    .modal { background: var(--panel-bg); border: 1px solid var(--gold); border-radius: 12px; padding: 22px; width: 520px; max-width: 92%; max-height: 88vh; overflow-y: auto; }
+    .modal { background: var(--panel-bg); border: 1px solid var(--gold); border-radius: 12px; padding: 22px; width: 540px; max-width: 92%; max-height: 88vh; overflow-y: auto; }
   </style>
 </head>
 <body>
@@ -168,7 +165,6 @@
     </aside>
 
     <main>
-      <!-- 1. Mesajlaşma & Ağ -->
       <div id="page-messenger" class="page active">
         <div class="card">
           <div class="row" style="justify-content:space-between; margin-bottom:10px;">
@@ -195,7 +191,6 @@
         </div>
       </div>
 
-      <!-- 2. Vekaletler -->
       <div id="page-vekalet" class="page">
         <div class="pdf-layout">
           <div class="card" style="display:flex; flex-direction:column;">
@@ -221,24 +216,28 @@
         </div>
       </div>
 
-      <!-- 3. Borçlular -->
       <div id="page-borclu" class="page">
         <div class="card">
           <div class="row" style="justify-content:space-between;">
             <h3>Yeni Borçlu Ekle</h3>
             <button class="btn btn-red" onclick="clearAllDebtors()">Tüm Borçluları Sil</button>
           </div>
-          <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-top:10px;">
+
+          <datalist id="debt-type-options">
+            <option value="Kira">
+            <option value="Senet / Taksit">
+            <option value="Vekalet Ücreti">
+            <option value="İcra Dosyası">
+          </datalist>
+
+          <div style="display:grid; grid-template-columns: repeat(5, 1fr); gap:10px; margin-top:10px;">
             <input type="text" id="d-name" placeholder="Ad">
             <input type="text" id="d-surname" placeholder="Soyad">
+            <input type="tel" id="d-phone" placeholder="Telefon (05xx...)">
             <input type="number" id="d-amount" placeholder="Borç Miktarı (TL)">
-            <select id="d-type">
-              <option value="Kira">Kira</option>
-              <option value="Senet / Taksit">Senet / Taksit</option>
-              <option value="Vekalet Ücreti">Vekalet Ücreti</option>
-              <option value="İcra Dosyası">İcra Dosyası</option>
-            </select>
+            <input type="text" id="d-type" list="debt-type-options" value="Kira" placeholder="Borç türü (seç veya yaz)">
           </div>
+
           <div class="row" style="margin-top:10px;">
             <label><input type="radio" name="dateMode" value="single" checked onchange="toggleDateMode()"> 1. Seçenek: Tek Tarih (Gün/Ay/Yıl)</label>
             <label><input type="radio" name="dateMode" value="monthly" onchange="toggleDateMode()"> 2. Seçenek: Aylık Tekrarlayan</label>
@@ -258,7 +257,6 @@
         <div class="debt-grid" id="debt-grid"></div>
       </div>
 
-      <!-- 4. Ayarlar -->
       <div id="page-ayarlar" class="page">
         <div class="card">
           <h3>Bildirim ve Profil Ayarları</h3>
@@ -268,11 +266,23 @@
             <button class="btn btn-dark" onclick="clearChatHistory()">Sohbet Geçmişini Sil</button>
           </div>
         </div>
+
+        <div class="card">
+          <h3>🔄 GitHub Otomatik Güncelleme</h3>
+          <p style="margin:8px 0; font-size:13px; color:var(--muted);" id="update-status-text">
+            Yeni sürüm kontrolü için aşağıdaki butona basın.
+          </p>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn btn-blue" onclick="checkUpdates()">Güncellemeleri Kontrol Et</button>
+            <button class="btn btn-gold" id="btn-download-update" style="display:none;" onclick="downloadUpdate()">Güncellemeyi İndir</button>
+            <button class="btn btn-green" id="btn-install-update" style="display:none;" onclick="installUpdate()">Kur ve Yeniden Başlat</button>
+          </div>
+          <pre id="update-notes" style="display:none; margin-top:10px; background:#0f172a; padding:10px; border-radius:6px; font-size:12px; color:var(--muted); white-space:pre-wrap;"></pre>
+        </div>
       </div>
     </main>
   </div>
 
-  <!-- Sağ Alt Sohbet -->
   <div id="chat-widget" class="minimized">
     <div id="chat-header" onclick="toggleChat()">
       <span id="chat-title">💬 Sohbet (Kapalı)</span>
@@ -290,7 +300,6 @@
     </div>
   </div>
 
-  <!-- Bildirim İzni Modalı -->
   <div class="modal-backdrop" id="perm-modal">
     <div class="modal">
       <h3>🔔 Masaüstü Bildirim İzni</h3>
@@ -304,7 +313,6 @@
     </div>
   </div>
 
-  <!-- Borçlu Detay & Düzenleme Modalı -->
   <div class="modal-backdrop" id="debt-modal">
     <div class="modal">
       <h3 id="dm-title"></h3>
@@ -313,13 +321,9 @@
       <div class="card" style="margin-bottom:12px; padding:10px;">
         <div style="font-size:12px; font-weight:bold; margin-bottom:6px;">Borçlu Bilgilerini Değiştir</div>
         <div class="row">
-          <input type="text" id="dm-edit-name" style="flex:1;">
-          <select id="dm-edit-type">
-            <option value="Kira">Kira</option>
-            <option value="Senet / Taksit">Senet / Taksit</option>
-            <option value="Vekalet Ücreti">Vekalet Ücreti</option>
-            <option value="İcra Dosyası">İcra Dosyası</option>
-          </select>
+          <input type="text" id="dm-edit-name" placeholder="Ad Soyad" style="flex:1;">
+          <input type="tel" id="dm-edit-phone" placeholder="Telefon" style="width:140px;">
+          <input type="text" id="dm-edit-type" list="debt-type-options" placeholder="Borç türü" style="width:150px;">
           <button class="btn btn-blue" id="dm-save-info">Kaydet</button>
         </div>
       </div>
@@ -368,6 +372,42 @@
         document.getElementById('perm-modal').classList.add('open');
       }
     };
+
+    // --- GÜNCELLEME KONTROLÜ ---
+    async function checkUpdates() {
+      const res = await ipcRenderer.invoke('check-for-updates');
+      if (res && res.ok === false) {
+        document.getElementById('update-status-text').textContent = res.message;
+      }
+    }
+
+    async function downloadUpdate() {
+      document.getElementById('btn-download-update').disabled = true;
+      await ipcRenderer.invoke('download-update');
+    }
+
+    function installUpdate() {
+      ipcRenderer.send('install-update-now');
+    }
+
+    ipcRenderer.on('update-status', (e, info) => {
+      document.getElementById('update-status-text').textContent = info.message;
+      const dlBtn = document.getElementById('btn-download-update');
+      const instBtn = document.getElementById('btn-install-update');
+      const notesEl = document.getElementById('update-notes');
+
+      dlBtn.style.display = info.state === 'available' ? 'inline-block' : 'none';
+      dlBtn.disabled = false;
+      instBtn.style.display = info.state === 'downloaded' ? 'inline-block' : 'none';
+
+      if (info.notes) {
+        notesEl.style.display = 'block';
+        notesEl.textContent = info.notes;
+      }
+      if (info.state === 'available' || info.state === 'downloaded') {
+        notifyUser('SC Güncelleme', info.message);
+      }
+    });
 
     function closePermModal() {
       localStorage.setItem('sc_notif_asked', '1');
@@ -714,8 +754,9 @@
     function addDebtor() {
       const name = document.getElementById('d-name').value.trim();
       const surname = document.getElementById('d-surname').value.trim();
+      const phone = document.getElementById('d-phone').value.trim();
       const amount = parseFloat(document.getElementById('d-amount').value);
-      const type = document.getElementById('d-type').value;
+      const type = document.getElementById('d-type').value.trim() || 'Kira';
       const mode = document.querySelector('input[name="dateMode"]:checked').value;
       if (!name || !amount) return alert('Ad ve borç miktarı zorunludur.');
 
@@ -734,11 +775,12 @@
         }
       }
 
-      debtors.push({ id: Date.now(), name: `${name} ${surname}`.trim(), type, schedule });
+      debtors.push({ id: Date.now(), name: `${name} ${surname}`.trim(), phone, type, schedule });
       saveDebtors();
       renderDebtors();
       document.getElementById('d-name').value = '';
       document.getElementById('d-surname').value = '';
+      document.getElementById('d-phone').value = '';
       document.getElementById('d-amount').value = '';
       notifyUser('Borçlu Eklendi', `${name} ${surname}`.trim());
     }
@@ -755,7 +797,7 @@
         box.className = 'debt-box';
         box.innerHTML = `
           <div style="font-weight:bold;">${d.name}</div>
-          <div style="font-size:12px; color:var(--muted);">${d.type} • ${d.schedule.length} Ödeme</div>
+          <div style="font-size:12px; color:var(--muted);">${d.phone ? '📞 ' + d.phone + ' • ' : ''}${d.type} • ${d.schedule.length} Ödeme</div>
           <div class="debt-amount">${total.toLocaleString('tr-TR')} TL</div>
           <div style="font-size:11px; color:var(--muted);">Düzenle / Sil / Ödeme listesi için tıkla</div>
         `;
@@ -772,6 +814,7 @@
       document.getElementById('dm-title').textContent = `${d.name} (${d.type})`;
       document.getElementById('dm-total').textContent = `Kalan Toplam Borç: ${total.toLocaleString('tr-TR')} TL`;
       document.getElementById('dm-edit-name').value = d.name;
+      document.getElementById('dm-edit-phone').value = d.phone || '';
       document.getElementById('dm-edit-type').value = d.type;
 
       const list = document.getElementById('dm-list');
@@ -792,7 +835,8 @@
 
       document.getElementById('dm-save-info').onclick = () => {
         d.name = document.getElementById('dm-edit-name').value.trim() || d.name;
-        d.type = document.getElementById('dm-edit-type').value;
+        d.phone = document.getElementById('dm-edit-phone').value.trim();
+        d.type = document.getElementById('dm-edit-type').value.trim() || d.type;
         saveDebtors();
         renderDebtors();
         openDebtorModal(id);
