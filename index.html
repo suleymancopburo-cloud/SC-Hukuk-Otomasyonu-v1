@@ -48,9 +48,13 @@
     .nav-btn {
       width: 100%; padding: 12px 14px; margin-bottom: 6px; border: none; border-radius: 8px;
       background: transparent; color: var(--muted); text-align: left; font-size: 14px;
-      cursor: pointer; display: flex; align-items: center; gap: 10px; transition: 0.2s;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: 0.2s;
     }
     .nav-btn:hover, .nav-btn.active { background: var(--panel-bg); color: var(--text); border-left: 3px solid var(--gold); }
+    .nav-badge {
+      background: rgba(16, 185, 129, 0.18); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
     .scan-btn {
       width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
       background: #1e293b; color: var(--gold); cursor: pointer; font-size: 13px;
@@ -91,7 +95,9 @@
       cursor: pointer; transition: 0.2s;
     }
     .debt-box:hover { border-color: var(--gold); transform: translateY(-2px); }
+    .debt-box.settled { border-color: rgba(16, 185, 129, 0.45); }
     .debt-amount { font-size: 20px; color: var(--gold); font-weight: bold; margin: 8px 0; }
+    .debt-box.settled .debt-amount { color: var(--green); }
 
     #chat-widget {
       position: fixed; bottom: 0; right: 24px; width: 340px; background: var(--panel-bg);
@@ -153,10 +159,17 @@
   <div class="container">
     <aside>
       <div>
-        <button class="nav-btn active" onclick="showPage('messenger', this)">💬 Mesajlaşma & Ağ</button>
-        <button class="nav-btn" onclick="showPage('vekalet', this)">📄 Vekaletler (PDF)</button>
-        <button class="nav-btn" onclick="showPage('borclu', this)">👥 Borçlular & Ödeme</button>
-        <button class="nav-btn" onclick="showPage('ayarlar', this)">🔔 Bildirimler & Ayarlar</button>
+        <button class="nav-btn active" onclick="showPage('messenger', this)"><span>💬 Mesajlaşma & Ağ</span></button>
+        <button class="nav-btn" onclick="showPage('vekalet', this)"><span>📄 Vekaletler (PDF)</span></button>
+        <button class="nav-btn" onclick="showPage('borclu', this)">
+          <span>👥 Borçlular & Ödeme</span>
+          <span class="nav-badge" id="active-debt-count" style="background:rgba(212,166,87,0.18); color:var(--gold); border-color:rgba(212,166,87,0.35);">0</span>
+        </button>
+        <button class="nav-btn" onclick="showPage('bitmis', this)">
+          <span>✅ Bitmiş Ödemeler</span>
+          <span class="nav-badge" id="settled-debt-count">0</span>
+        </button>
+        <button class="nav-btn" onclick="showPage('ayarlar', this)"><span>🔔 Bildirimler & Ayarlar</span></button>
       </div>
       <div>
         <button class="scan-btn" onclick="scanNetwork()">🔍 Yerel Ağda Cihaz Ara</button>
@@ -220,7 +233,7 @@
         <div class="card">
           <div class="row" style="justify-content:space-between;">
             <h3>Yeni Borçlu Ekle</h3>
-            <button class="btn btn-red" onclick="clearAllDebtors()">Tüm Borçluları Sil</button>
+            <button class="btn btn-red" onclick="clearActiveDebtors()">Aktif Borçluları Sil</button>
           </div>
 
           <datalist id="debt-type-options">
@@ -255,6 +268,21 @@
         </div>
 
         <div class="debt-grid" id="debt-grid"></div>
+      </div>
+
+      <div id="page-bitmis" class="page">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h3>✅ Bitmiş Ödemeler</h3>
+              <p style="font-size:12px; color:var(--muted); margin-top:4px;">
+                Kalan borcu 0 TL olan dosyalar otomatik olarak buraya taşınır ve Borçlular ekranında görünmez.
+              </p>
+            </div>
+            <button class="btn btn-red" onclick="clearSettledDebtors()">Bitmiş Listeyi Temizle</button>
+          </div>
+        </div>
+        <div class="debt-grid" id="settled-grid"></div>
       </div>
 
       <div id="page-ayarlar" class="page">
@@ -373,7 +401,6 @@
       }
     };
 
-    // --- GÜNCELLEME KONTROLÜ ---
     async function checkUpdates() {
       const res = await ipcRenderer.invoke('check-for-updates');
       if (res && res.ok === false) {
@@ -460,7 +487,6 @@
       btn.classList.add('active');
     }
 
-    // --- AĞ & CİHAZLAR ---
     function scanNetwork() {
       document.getElementById('found-devices').innerHTML = '<span style="color:var(--muted)">Ağ taranıyor...</span>';
       ipcRenderer.send('scan-network', { profileName: myProfile });
@@ -539,7 +565,6 @@
       renderSavedDevices();
     }
 
-    // --- HIZLI BİLDİRİMLER ---
     function renderQuickAlerts() {
       const box = document.getElementById('quick-alerts-box');
       box.innerHTML = '';
@@ -571,7 +596,6 @@
       renderQuickAlerts();
     }
 
-    // --- SOHBET ---
     function toggleChat() {
       document.getElementById('chat-widget').classList.toggle('minimized');
     }
@@ -656,7 +680,6 @@
 
     ipcRenderer.on('network-error', (e, msg) => showToast('Ağ Hatası', msg));
 
-    // --- VEKALETLER (PDF) ---
     function savePDFs() {
       localStorage.setItem('sc_pdfs', JSON.stringify(pdfs));
     }
@@ -744,7 +767,10 @@
       notifyUser('Vekalet Gönderildi', cur.name);
     }
 
-    // --- BORÇLULAR ---
+    function getRemainingDebt(d) {
+      return d.schedule.filter(s => !s.paid).reduce((a, b) => a + Number(b.amount || 0), 0);
+    }
+
     function toggleDateMode() {
       const mode = document.querySelector('input[name="dateMode"]:checked').value;
       document.getElementById('single-date-box').style.display = mode === 'single' ? 'block' : 'none';
@@ -786,13 +812,33 @@
     }
 
     function saveDebtors() { localStorage.setItem('sc_debtors', JSON.stringify(debtors)); }
-    function clearAllDebtors() { debtors = []; saveDebtors(); renderDebtors(); }
+
+    function clearActiveDebtors() {
+      debtors = debtors.filter(d => getRemainingDebt(d) <= 0);
+      saveDebtors();
+      renderDebtors();
+    }
+
+    function clearSettledDebtors() {
+      debtors = debtors.filter(d => getRemainingDebt(d) > 0);
+      saveDebtors();
+      renderDebtors();
+    }
 
     function renderDebtors() {
-      const grid = document.getElementById('debt-grid');
-      grid.innerHTML = '';
-      debtors.forEach(d => {
-        const total = d.schedule.filter(s => !s.paid).reduce((a, b) => a + b.amount, 0);
+      const activeGrid = document.getElementById('debt-grid');
+      const settledGrid = document.getElementById('settled-grid');
+      activeGrid.innerHTML = '';
+      settledGrid.innerHTML = '';
+
+      const activeList = debtors.filter(d => getRemainingDebt(d) > 0);
+      const settledList = debtors.filter(d => getRemainingDebt(d) <= 0);
+
+      document.getElementById('active-debt-count').textContent = activeList.length;
+      document.getElementById('settled-debt-count').textContent = settledList.length;
+
+      activeList.forEach(d => {
+        const total = getRemainingDebt(d);
         const box = document.createElement('div');
         box.className = 'debt-box';
         box.innerHTML = `
@@ -802,17 +848,35 @@
           <div style="font-size:11px; color:var(--muted);">Düzenle / Sil / Ödeme listesi için tıkla</div>
         `;
         box.onclick = () => openDebtorModal(d.id);
-        grid.appendChild(box);
+        activeGrid.appendChild(box);
       });
+
+      if (!settledList.length) {
+        settledGrid.innerHTML = '<div class="card" style="color:var(--muted); font-size:13px;">Henüz borcu 0 TL olan bitmiş ödeme kaydı yok.</div>';
+      } else {
+        settledList.forEach(d => {
+          const box = document.createElement('div');
+          box.className = 'debt-box settled';
+          box.innerHTML = `
+            <div style="font-weight:bold;">✅ ${d.name}</div>
+            <div style="font-size:12px; color:var(--muted);">${d.phone ? '📞 ' + d.phone + ' • ' : ''}${d.type} • ${d.schedule.length} Ödeme</div>
+            <div class="debt-amount">0 TL (Tamamlandı)</div>
+            <div style="font-size:11px; color:var(--green);">Detay / Geri taşı / Sil için tıkla</div>
+          `;
+          box.onclick = () => openDebtorModal(d.id);
+          settledGrid.appendChild(box);
+        });
+      }
     }
 
     function openDebtorModal(id) {
       activeDebtorId = id;
       const d = debtors.find(x => x.id === id);
       if (!d) return;
-      const total = d.schedule.filter(s => !s.paid).reduce((a, b) => a + b.amount, 0);
+      const total = getRemainingDebt(d);
       document.getElementById('dm-title').textContent = `${d.name} (${d.type})`;
-      document.getElementById('dm-total').textContent = `Kalan Toplam Borç: ${total.toLocaleString('tr-TR')} TL`;
+      document.getElementById('dm-total').textContent =
+        total <= 0 ? 'Kalan Toplam Borç: 0 TL (Bitmiş Ödemeler)' : `Kalan Toplam Borç: ${total.toLocaleString('tr-TR')} TL`;
       document.getElementById('dm-edit-name').value = d.name;
       document.getElementById('dm-edit-phone').value = d.phone || '';
       document.getElementById('dm-edit-type').value = d.type;
@@ -823,7 +887,7 @@
         const row = document.createElement('div');
         row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--border);';
         row.innerHTML = `
-          <span>${s.date} — <b>${s.amount.toLocaleString('tr-TR')} TL</b></span>
+          <span>${s.date} — <b>${Number(s.amount).toLocaleString('tr-TR')} TL</b></span>
           <div class="row">
             <label><input type="checkbox" ${s.paid ? 'checked' : ''} onchange="togglePaid(${id}, ${idx})"> Ödendi</label>
             <button class="btn btn-dark" style="padding:3px 7px;" onclick="editScheduleRow(${id}, ${idx})">✏️</button>
@@ -886,12 +950,17 @@
 
     function togglePaid(id, idx) {
       const d = debtors.find(x => x.id === id);
+      const wasSettled = getRemainingDebt(d) <= 0;
       d.schedule[idx].paid = !d.schedule[idx].paid;
       saveDebtors();
       renderDebtors();
       openDebtorModal(id);
-      if (d.schedule[idx].paid) {
-        notifyUser('Ödeme Alındı', `${d.name} - ${d.schedule[idx].amount.toLocaleString('tr-TR')} TL ödendi.`);
+
+      const nowSettled = getRemainingDebt(d) <= 0;
+      if (!wasSettled && nowSettled) {
+        notifyUser('Ödeme Tamamlandı', `${d.name} borcunu bitirdi; Bitmiş Ödemeler sekmesine taşındı.`);
+      } else if (d.schedule[idx].paid) {
+        notifyUser('Ödeme Alındı', `${d.name} - ${Number(d.schedule[idx].amount).toLocaleString('tr-TR')} TL ödendi.`);
       }
     }
   </script>
