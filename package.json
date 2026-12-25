@@ -10,6 +10,13 @@
   "build": {
     "appId": "com.schukuk.otomasyon",
     "productName": "SC Hukuk Otomasyonu",
+    "files": [
+      "main.js",
+      "index.html",
+      "splash.html",
+      "splash.jpg",
+      "package.json"
+    ],
     "win": {
       "target": "nsis"
     },
