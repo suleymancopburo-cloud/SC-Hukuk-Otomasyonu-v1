@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>SC Hukuk Otomasyonu - Açılış</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #080d1a;
+      width: 800px;
+      height: 450px;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      position: relative;
+      -webkit-app-region: drag;
+    }
+
+    .bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(8, 13, 26, 0.15), rgba(8, 13, 26, 0.78));
+      z-index: 2;
+    }
+
+    .progress-container {
+      position: absolute;
+      bottom: 34px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 460px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      z-index: 10;
+      -webkit-app-region: no-drag;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(212, 166, 87, 0.35);
+      border-radius: 5px;
+      overflow: hidden;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #b8860b 0%, #d4a657 50%, #ffe082 100%);
+      border-radius: 4px;
+      box-shadow: 0 0 14px rgba(255, 213, 79, 0.95);
+      transition: width 0.05s linear;
+    }
+
+    .status-text {
+      font-size: 11px;
+      color: rgba(226, 232, 240, 0.85);
+      letter-spacing: 0.4px;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <img class="bg-img" src="splash.jpg" alt="SC Hukuk Otomasyonu Merhaba">
+  <div class="overlay"></div>
+
+  <div class="progress-container">
+    <div class="progress-bar">
+      <div id="fill" class="progress-fill"></div>
+    </div>
+    <div id="status" class="status-text">Sistem yükleniyor, lütfen bekleyin... %0</div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    const fill = document.getElementById('fill');
+    const statusEl = document.getElementById('status');
+
+    const loadingStages = [
+      { p: 15, text: 'Sistem bileşenleri başlatılıyor... %15' },
+      { p: 35, text: 'Yerel ağ bağlantısı denetleniyor... %35' },
+      { p: 55, text: 'Veritabanı ve kayıtlar yükleniyor... %55' },
+      { p: 75, text: 'Vekalet arşivi senkronize ediliyor... %75' },
+      { p: 90, text: 'Arayüz yükleniyor... %90' },
+      { p: 100, text: 'Başlatılıyor... %100' }
+    ];
+
+    let currentPercent = 0;
+    const duration = 3000;
+    const intervalTime = 30;
+    const step = 100 / (duration / intervalTime);
+
+    const timer = setInterval(() => {
+      currentPercent += step;
+      if (currentPercent >= 100) {
+        currentPercent = 100;
+        fill.style.width = '100%';
+        statusEl.textContent = 'Hazır! Arayüz açılıyor...';
+        clearInterval(timer);
+
+        setTimeout(() => {
+          ipcRenderer.send('splash-complete');
+        }, 250);
+      } else {
+        fill.style.width = currentPercent + '%';
+        const stage = loadingStages.find((s) => currentPercent <= s.p) || loadingStages[loadingStages.length - 1];
+        statusEl.textContent = stage.text.replace(/\d+%/, Math.round(currentPercent) + '%');
+      }
+    }, intervalTime);
+  </script>
+</body>
+</html>
