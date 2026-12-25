@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, Notification, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const dgram = require('dgram');
 const net = require('net');
@@ -75,6 +76,55 @@ function triggerNativeNotification(title, body) {
   return false;
 }
 
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('checking-for-update', () => {
+    sendToRenderer('update-status', { state: 'checking', message: 'GitHub güncellemeleri kontrol ediliyor...' });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    sendToRenderer('update-status', {
+      state: 'available',
+      version: info.version,
+      notes: typeof info.releaseNotes === 'string' ? info.releaseNotes : '',
+      message: `Yeni sürüm bulundu: v${info.version}`
+    });
+  });
+
+  autoUpdater.on('update-not-available', (info) => {
+    sendToRenderer('update-status', {
+      state: 'up-to-date',
+      version: info.version,
+      message: `Uygulama güncel (v${info.version}).`
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    sendToRenderer('update-status', {
+      state: 'downloading',
+      percent: Math.round(progress.percent),
+      message: `Güncelleme indiriliyor: %${Math.round(progress.percent)}`
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    sendToRenderer('update-status', {
+      state: 'downloaded',
+      version: info.version,
+      message: `v${info.version} indirildi. Kurmak için yeniden başlatın.`
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    sendToRenderer('update-status', {
+      state: 'error',
+      message: `Güncelleme hatası: ${err.message}`
+    });
+  });
+}
+
 function startNetworkServices() {
   udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
 
@@ -136,6 +186,37 @@ function startNetworkServices() {
 app.whenReady().then(() => {
   createWindow();
   startNetworkServices();
+  if (app.isPackaged) {
+    setupAutoUpdater();
+  }
+});
+
+ipcMain.handle('check-for-updates', async () => {
+  if (!app.isPackaged) {
+    return { ok: false, message: 'Geliştirme modunda güncelleme denetlenmez; kurulu Setup (.exe) sürümünde çalışır.' };
+  }
+  try {
+    await autoUpdater.checkForUpdates();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err.message };
+  }
+});
+
+ipcMain.handle('download-update', async () => {
+  if (!app.isPackaged) return { ok: false };
+  try {
+    await autoUpdater.downloadUpdate();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err.message };
+  }
+});
+
+ipcMain.on('install-update-now', () => {
+  if (app.isPackaged) {
+    autoUpdater.quitAndInstall(false, true);
+  }
 });
 
 ipcMain.on('scan-network', (event, { profileName } = {}) => {
