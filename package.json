@@ -5,17 +5,34 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win nsis"
   },
   "build": {
     "appId": "com.schukuk.otomasyon",
     "productName": "SC Hukuk Otomasyonu",
     "win": {
-      "target": "portable"
-    }
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SC Hukuk Otomasyonu"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "suleymancopburo-cloud",
+        "repo": "SC-Hukuk-Otomasyonu-v1"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "^29.0.0",
     "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.0"
   }
 }
