@@ -6,7 +6,7 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body {
-      background: #080d1a;
+      background: radial-gradient(circle at 50% 35%, #172544 0%, #090f1d 70%);
       width: 800px;
       height: 450px;
       overflow: hidden;
@@ -24,11 +24,28 @@
       z-index: 1;
     }
 
+    .fallback-brand {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding-bottom: 45px;
+    }
+    .fallback-brand.show { display: flex; }
+    .fallback-tag { font-size: 12px; letter-spacing: 3px; color: #e2c07d; margin-bottom: 10px; }
+    .fallback-title { font-size: 46px; font-weight: 700; color: #d4a657; letter-spacing: 2px; line-height: 1.05; }
+    .fallback-sub { font-size: 18px; color: #f1f5f9; letter-spacing: 2px; margin-top: 8px; }
+    .fallback-hello { margin-top: 26px; font-size: 22px; font-weight: 700; letter-spacing: 3px; color: #fff3c4; }
+
     .overlay {
       position: absolute;
       inset: 0;
-      background: linear-gradient(to bottom, rgba(8, 13, 26, 0.15), rgba(8, 13, 26, 0.78));
-      z-index: 2;
+      background: linear-gradient(to bottom, rgba(8, 13, 26, 0.12), rgba(8, 13, 26, 0.78));
+      z-index: 3;
     }
 
     .progress-container {
@@ -73,7 +90,15 @@
   </style>
 </head>
 <body>
-  <img class="bg-img" src="splash.jpg" alt="SC Hukuk Otomasyonu Merhaba">
+  <img id="bgImg" class="bg-img" src="./splash.jpg" alt="">
+
+  <div id="fallbackBrand" class="fallback-brand">
+    <div class="fallback-tag">HOŞ GELDİNİZ</div>
+    <div class="fallback-title">SC</div>
+    <div class="fallback-sub">HUKUK OTOMASYONU</div>
+    <div class="fallback-hello">MERHABA</div>
+  </div>
+
   <div class="overlay"></div>
 
   <div class="progress-container">
@@ -85,6 +110,28 @@
 
   <script>
     const { ipcRenderer } = require('electron');
+    const path = require('path');
+    const fs = require('fs');
+
+    const bgImg = document.getElementById('bgImg');
+    const fallbackBrand = document.getElementById('fallbackBrand');
+
+    const candidatePaths = [
+      path.join(__dirname, 'splash.jpg'),
+      path.join(process.resourcesPath || __dirname, 'splash.jpg')
+    ];
+    const existingSplash = candidatePaths.find((p) => {
+      try { return fs.existsSync(p); } catch (_) { return false; }
+    });
+
+    if (existingSplash) {
+      bgImg.src = 'file://' + existingSplash.replace(/\\/g, '/');
+    }
+
+    bgImg.onerror = () => {
+      bgImg.style.display = 'none';
+      fallbackBrand.classList.add('show');
+    };
 
     const fill = document.getElementById('fill');
     const statusEl = document.getElementById('status');
@@ -110,10 +157,7 @@
         fill.style.width = '100%';
         statusEl.textContent = 'Hazır! Arayüz açılıyor...';
         clearInterval(timer);
-
-        setTimeout(() => {
-          ipcRenderer.send('splash-complete');
-        }, 250);
+        setTimeout(() => ipcRenderer.send('splash-complete'), 250);
       } else {
         fill.style.width = currentPercent + '%';
         const stage = loadingStages.find((s) => currentPercent <= s.p) || loadingStages[loadingStages.length - 1];
