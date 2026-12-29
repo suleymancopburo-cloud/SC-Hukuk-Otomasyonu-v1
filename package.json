@@ -1,6 +1,6 @@
 {
   "name": "sc-hukuk-otomasyonu",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "SC Avukatlık Bürosu Yerel Ağ Yönetim Programı",
   "main": "main.js",
   "scripts": {
