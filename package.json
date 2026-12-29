@@ -1,6 +1,6 @@
 {
   "name": "sc-hukuk-otomasyonu",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "SC Avukatlık Bürosu Yerel Ağ Yönetim Programı",
   "main": "main.js",
   "scripts": {
@@ -16,6 +16,9 @@
       "splash.html",
       "splash.jpg",
       "package.json"
+    ],
+    "extraResources": [
+      { "from": "splash.jpg", "to": "splash.jpg" }
     ],
     "win": {
       "target": "nsis"
@@ -40,6 +43,7 @@
     "electron-builder": "^24.13.3"
   },
   "dependencies": {
-    "electron-updater": "^6.3.0"
+    "electron-updater": "^6.3.0",
+    "pdf-parse": "^1.1.1"
   }
 }
