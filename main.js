@@ -4,6 +4,9 @@ const path = require('path');
 const dgram = require('dgram');
 const net = require('net');
 const os = require('os');
+const fs = require('fs');
+const https = require('https');
+const http = require('http');
 
 const APP_ID = 'com.schukuk.otomasyon';
 const UDP_PORT = 41234;
@@ -54,8 +57,8 @@ function createWindows() {
   });
 
   mainWindow = new BrowserWindow({
-    width: 1320,
-    height: 840,
+    width: 1360,
+    height: 860,
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: '#0f172a',
@@ -71,14 +74,16 @@ function createWindows() {
   mainWindow.loadFile('index.html');
 }
 
-function openMainWindow() {
+function openMainWindow(targetPage = 'anamenu') {
   if (splashWindow && !splashWindow.isDestroyed()) {
     splashWindow.close();
     splashWindow = null;
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
+    sendToRenderer('navigate-page', targetPage);
   }
 }
 
@@ -88,7 +93,7 @@ function sendToRenderer(channel, data) {
   }
 }
 
-function triggerNativeNotification(title, body) {
+function triggerNativeNotification(title, body, targetPage = 'anamenu') {
   try {
     if (Notification.isSupported()) {
       const notif = new Notification({
@@ -97,10 +102,7 @@ function triggerNativeNotification(title, body) {
         silent: false
       });
       notif.on('click', () => {
-        if (mainWindow) {
-          if (mainWindow.isMinimized()) mainWindow.restore();
-          mainWindow.focus();
-        }
+        openMainWindow(targetPage || 'anamenu');
       });
       notif.show();
       return true;
@@ -218,6 +220,77 @@ function startNetworkServices() {
   tcpServer.listen(TCP_PORT, '0.0.0.0');
 }
 
+function fetchUrlText(targetUrl) {
+  return new Promise((resolve, reject) => {
+    const client = targetUrl.startsWith('https://') ? https : http;
+    const req = client.get(targetUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 SC-Hukuk-Otomasyonu' },
+      timeout: 12000
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return resolve(fetchUrlText(new URL(res.headers.location, targetUrl).toString()));
+      }
+      if (res.statusCode !== 200) {
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => resolve(data));
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('Zaman aşımı')); });
+    req.on('error', reject);
+  });
+}
+
+async function extractPdfText(pdfPath) {
+  const buf = fs.readFileSync(pdfPath);
+  try {
+    const pdfParse = require('pdf-parse');
+    const parsed = await pdfParse(buf);
+    if (parsed && parsed.text) return parsed.text;
+  } catch (_) {}
+  const raw = buf.toString('latin1');
+  const matches = raw.match(/[A-Za-zÇçĞğİıÖöŞşÜü\s]{3,}/g) || [];
+  return matches.join(' ');
+}
+
+function normalizeTr(str) {
+  return (str || '')
+    .toLowerCase()
+    .replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's')
+    .replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractNamesFromText(text) {
+  const candidates = new Set();
+  const lines = (text || '').split(/\r?\n/);
+  const nameRegex = /\b([A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,})\s+([A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,})\b/g;
+
+  for (const line of lines) {
+    let m;
+    while ((m = nameRegex.exec(line)) !== null) {
+      const full = `${m[1]} ${m[2]}`.trim();
+      if (!/^(Sayfa|Tarih|Tutar|Dosya|Borclu|Borçlu|Vefat|Ilan|İlan|No)$/i.test(m[1])) {
+        candidates.add(full);
+      }
+    }
+  }
+  return Array.from(candidates);
+}
+
+function stripHtml(html) {
+  return (html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 app.whenReady().then(() => {
   createWindows();
   startNetworkServices();
@@ -227,7 +300,7 @@ app.whenReady().then(() => {
 });
 
 ipcMain.on('splash-complete', () => {
-  openMainWindow();
+  openMainWindow('anamenu');
 });
 
 ipcMain.handle('check-for-updates', async () => {
@@ -290,8 +363,8 @@ ipcMain.on('send-to-peer', (event, { ip, payload }) => {
   });
 });
 
-ipcMain.handle('show-notification', async (event, { title, body }) => {
-  const shown = triggerNativeNotification(title, body);
+ipcMain.handle('show-notification', async (event, { title, body, targetPage }) => {
+  const shown = triggerNativeNotification(title, body, targetPage || 'anamenu');
   return { shown, supported: Notification.isSupported() };
 });
 
@@ -306,6 +379,58 @@ ipcMain.handle('select-pdfs', async () => {
     name: path.basename(p),
     path: p
   }));
+});
+
+ipcMain.handle('select-single-pdf', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [{ name: 'PDF Dosyaları', extensions: ['pdf'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  const p = result.filePaths[0];
+  const text = await extractPdfText(p);
+  const names = extractNamesFromText(text);
+  return { name: path.basename(p), path: p, names, count: names.length };
+});
+
+ipcMain.handle('check-deceased-site', async (event, { url, names, manualNames }) => {
+  if (!url || !url.startsWith('http')) {
+    return { ok: false, message: 'Geçerli bir http/https site adresi girin.' };
+  }
+  const pool = Array.from(new Set([...(names || []), ...(manualNames || [])].map(s => s.trim()).filter(Boolean)));
+  if (!pool.length) {
+    return { ok: false, message: 'PDF veya manuel listede kontrol edilecek isim bulunamadı.' };
+  }
+
+  try {
+    const html = await fetchUrlText(url);
+    const plain = stripHtml(html);
+    const normPlain = normalizeTr(plain);
+    const matches = [];
+
+    for (const fullName of pool) {
+      const normName = normalizeTr(fullName);
+      if (normName.length < 4 || !normPlain.includes(normName)) continue;
+
+      const idx = normPlain.indexOf(normName);
+      const windowText = plain.slice(Math.max(0, idx - 120), Math.min(plain.length, idx + normName.length + 140));
+      const ageMatch = windowText.match(/(?:yaş[ıi]?[:\s]*(\d{1,3})|\((\d{1,3})\)|(\d{1,3})\s*yaşında)/i);
+      const age = ageMatch ? (ageMatch[1] || ageMatch[2] || ageMatch[3]) : 'Bilinmiyor';
+
+      matches.push({
+        id: `${normName}-${age}`,
+        name: fullName,
+        age,
+        sourceUrl: url,
+        snippet: windowText.trim(),
+        detectedAt: new Date().toLocaleString('tr-TR')
+      });
+    }
+
+    return { ok: true, matches, checkedCount: pool.length };
+  } catch (err) {
+    return { ok: false, message: `Site kontrol hatası: ${err.message}` };
+  }
 });
 
 app.on('window-all-closed', () => {
