@@ -12,6 +12,15 @@ const APP_ID = 'com.schukuk.otomasyon';
 const UDP_PORT = 41234;
 const TCP_PORT = 41235;
 
+const DEFAULT_DECEASED_SOURCES = [
+  { name: 'Karaman MEBİS', url: 'http://web.karaman.bel.tr:571/Mebis/VefatListesi.aspx' },
+  { name: 'Karaman Son Dakika', url: 'https://www.karamansondakka.com/vefat-edenler/' },
+  { name: 'Karaman Postası', url: 'https://www.karamanpostasi.com/vefat-edenler' },
+  { name: 'Karaman Benim', url: 'https://karamanbenim.com/vefat' },
+  { name: 'Karaman Haber', url: 'https://www.karamanhaber.com/bugun-3-hemsehrimiz-defnedildi' },
+  { name: 'Karaman Gündem', url: 'https://www.karamangundem.com/kmu-rektor-yardimcisi-uysalin-aci-gunu/473945' }
+];
+
 let mainWindow;
 let splashWindow;
 let udpSocket;
@@ -363,7 +372,7 @@ ipcMain.on('send-to-peer', (event, { ip, payload }) => {
   });
 });
 
-ipcMain.handle('show-notification', async (event, { title, body, targetPage }) => {
+ipcMain.handle('show-notification', async (_event, { title, body, targetPage }) => {
   const shown = triggerNativeNotification(title, body, targetPage || 'anamenu');
   return { shown, supported: Notification.isSupported() };
 });
@@ -393,44 +402,54 @@ ipcMain.handle('select-single-pdf', async () => {
   return { name: path.basename(p), path: p, names, count: names.length };
 });
 
-ipcMain.handle('check-deceased-site', async (event, { url, names, manualNames }) => {
-  if (!url || !url.startsWith('http')) {
-    return { ok: false, message: 'Geçerli bir http/https site adresi girin.' };
-  }
-  const pool = Array.from(new Set([...(names || []), ...(manualNames || [])].map(s => s.trim()).filter(Boolean)));
+ipcMain.handle('check-deceased-sources', async (_event, { urls, names, manualNames }) => {
+  const pool = Array.from(
+    new Set([...(names || []), ...(manualNames || [])].map(s => s.trim()).filter(Boolean))
+  );
   if (!pool.length) {
     return { ok: false, message: 'PDF veya manuel listede kontrol edilecek isim bulunamadı.' };
   }
 
-  try {
-    const html = await fetchUrlText(url);
-    const plain = stripHtml(html);
-    const normPlain = normalizeTr(plain);
-    const matches = [];
+  const sources = (Array.isArray(urls) && urls.length ? urls : DEFAULT_DECEASED_SOURCES.map(x => x.url))
+    .map(u => (typeof u === 'string' ? u.trim() : ''))
+    .filter(u => u.startsWith('http'));
 
-    for (const fullName of pool) {
-      const normName = normalizeTr(fullName);
-      if (normName.length < 4 || !normPlain.includes(normName)) continue;
+  const matches = [];
+  const errors = [];
+  let checkedSources = 0;
 
-      const idx = normPlain.indexOf(normName);
-      const windowText = plain.slice(Math.max(0, idx - 120), Math.min(plain.length, idx + normName.length + 140));
-      const ageMatch = windowText.match(/(?:yaş[ıi]?[:\s]*(\d{1,3})|\((\d{1,3})\)|(\d{1,3})\s*yaşında)/i);
-      const age = ageMatch ? (ageMatch[1] || ageMatch[2] || ageMatch[3]) : 'Bilinmiyor';
+  for (const url of sources) {
+    try {
+      const html = await fetchUrlText(url);
+      checkedSources++;
+      const plain = stripHtml(html);
+      const normPlain = normalizeTr(plain);
 
-      matches.push({
-        id: `${normName}-${age}`,
-        name: fullName,
-        age,
-        sourceUrl: url,
-        snippet: windowText.trim(),
-        detectedAt: new Date().toLocaleString('tr-TR')
-      });
+      for (const fullName of pool) {
+        const normName = normalizeTr(fullName);
+        if (normName.length < 4 || !normPlain.includes(normName)) continue;
+
+        const idx = normPlain.indexOf(normName);
+        const windowText = plain.slice(Math.max(0, idx - 140), Math.min(plain.length, idx + normName.length + 160));
+        const ageMatch = windowText.match(/(?:yaş[ıi]?[:\s]*(\d{1,3})|\((\d{1,3})\)|(\d{1,3})\s*yaşında)/i);
+        const age = ageMatch ? (ageMatch[1] || ageMatch[2] || ageMatch[3]) : 'Bilinmiyor';
+        const sourceLabel = DEFAULT_DECEASED_SOURCES.find(s => s.url === url)?.name || new URL(url).hostname;
+
+        matches.push({
+          id: `${normName}-${age}-${sourceLabel}`,
+          name: fullName,
+          age,
+          sourceName: sourceLabel,
+          sourceUrl: url,
+          detectedAt: new Date().toLocaleString('tr-TR')
+        });
+      }
+    } catch (err) {
+      errors.push(`${new URL(url).hostname}: ${err.message}`);
     }
-
-    return { ok: true, matches, checkedCount: pool.length };
-  } catch (err) {
-    return { ok: false, message: `Site kontrol hatası: ${err.message}` };
   }
+
+  return { ok: true, matches, checkedCount: pool.length, checkedSources, errors };
 });
 
 app.on('window-all-closed', () => {
